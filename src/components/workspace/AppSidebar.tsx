@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useRepositoryRefresh } from "@/context/repository-refresh-context";
 import { IngestionStatus } from "@/constants/enums";
+import Image from "next/image";
 
 export type Repository = {
   id: string;
@@ -77,8 +78,8 @@ export function AppSidebar() {
   return (
     <aside className="sticky top-0 hidden h-[100vh] w-64 shrink-0 flex-col overflow-y-auto border-r border-white/10 bg-[#171717] p-4 md:flex">
       <Link href="/" className="mb-8 flex items-center gap-3">
-        <span className="flex size-9 items-center justify-center rounded-lg bg-[#f2f0eb] font-semibold text-[#171717]">
-          D
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#f2f0eb]">
+          <Image src="/icon.svg" alt="" width={27} height={27} priority />
         </span>
 
         <span className="text-lg font-semibold tracking-tight">DevFlow AI</span>
