@@ -1,4 +1,4 @@
-import { eq, and, gte, lt, desc } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
 import { db } from "@/db";
 import { repositories } from "@/db/schema/repositories";
 import { repositoryChunks } from "@/db/schema/repository-chunks";
@@ -59,14 +59,6 @@ export async function analyzeRepository(repositoryUrl: string) {
     if (existingRepository) {
       repository = existingRepository;
     } else {
-      const canIngest = await canIngestRepositoryToday();
-
-      if (!canIngest) {
-        throw new RepositoryLimitError(
-          "Daily repository ingestion limit reached. Please try again tomorrow.",
-        );
-      }
-
       repository = await saveRepository(githubRepository);
 
       await chunkingQueue.add("chunk-repository", repository);
@@ -140,29 +132,6 @@ export async function saveRepository(repository: GitHubRepository) {
     .returning();
 
   return createdRepository;
-}
-
-async function canIngestRepositoryToday() {
-  const now = new Date();
-
-  const startOfToday = new Date(now);
-  startOfToday.setUTCHours(0, 0, 0, 0);
-
-  const startOfTomorrow = new Date(startOfToday);
-  startOfTomorrow.setUTCDate(startOfTomorrow.getUTCDate() + 1);
-
-  const repositoriesCreatedToday = await db
-    .select({ id: repositories.id })
-    .from(repositories)
-    .where(
-      and(
-        gte(repositories.createdAt, startOfToday),
-        lt(repositories.createdAt, startOfTomorrow),
-      ),
-    )
-    .limit(1);
-
-  return repositoriesCreatedToday.length === 0;
 }
 
 export function chunkRepositoryFile(file: RepositoryFile): RepositoryChunk[] {

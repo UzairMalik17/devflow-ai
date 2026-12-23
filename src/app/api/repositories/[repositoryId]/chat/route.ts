@@ -6,6 +6,8 @@ import {
   RepositoryNotFoundError,
 } from "@/features/repositories/repository.service";
 import { IngestionStatus } from "@/constants/enums";
+import { ingestionRateLimiter } from "@/lib/queue/rate-limit";
+import { checkRateLimit, getClientIp } from "@/lib/queue/check-rate-limit";
 
 const repositoryChatInputSchema = z.object({
   query: z.string().trim().min(1, {
@@ -20,6 +22,13 @@ type RouteContext = {
 };
 
 export async function POST(request: NextRequest, context: RouteContext) {
+  const ip = getClientIp(request);
+
+  const rateLimitResponse = await checkRateLimit(ingestionRateLimiter, ip);
+
+  if (rateLimitResponse) {
+    return rateLimitResponse;
+  }
   const { repositoryId } = await context.params;
 
   if (!repositoryId) {

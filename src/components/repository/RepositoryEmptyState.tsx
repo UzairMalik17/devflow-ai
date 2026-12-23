@@ -29,8 +29,7 @@ export function RepositoryEmptyState() {
         </div>
 
         <p className="mt-4 text-xs leading-5 text-[#a3a3a3]">
-          Public GitHub repositories only. The demo currently allows one new
-          repository ingestion per UTC day.
+          Public GitHub repositories only.
         </p>
 
         <div className="mt-12 grid gap-5 border-t border-white/10 pt-6 sm:grid-cols-3">

@@ -5,6 +5,8 @@ import {
   allRepositories,
 } from "@/features/repositories/repository.service";
 import { analyzeRepository } from "@/features/repositories/repository.service";
+import { checkRateLimit, getClientIp } from "@/lib/queue/check-rate-limit";
+import { ingestionRateLimiter } from "@/lib/queue/rate-limit";
 import { z } from "zod";
 
 const repositoryInputSchema = z.object({
@@ -12,6 +14,13 @@ const repositoryInputSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+
+  const rateLimitResponse = await checkRateLimit(ingestionRateLimiter, ip);
+
+  if (rateLimitResponse) {
+    return rateLimitResponse;
+  }
   let body: unknown;
 
   try {
