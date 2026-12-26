@@ -7,9 +7,7 @@ import {
   GitHubRepositoryError,
   type GitHubRepository,
 } from "./github.repository";
-import { type RepositoryFile } from "./repository.archive";
 import { generateQueryEmbedding } from "../embedding/embedding.service";
-import { CHUNK_OVERLAP, CHUNK_SIZE } from "./repository.config";
 import { findSimilarRepositoryChunks } from "./repository.repository";
 import { generateRepositoryAnswer } from "../llm/llm.service";
 import { chunkingQueue } from "@/lib/queue/chunking-queue";
@@ -132,29 +130,6 @@ export async function saveRepository(repository: GitHubRepository) {
     .returning();
 
   return createdRepository;
-}
-
-export function chunkRepositoryFile(file: RepositoryFile): RepositoryChunk[] {
-  const chunks: RepositoryChunk[] = [];
-
-  let start = 0;
-
-  while (start < file.content.length) {
-    const end = Math.min(start + CHUNK_SIZE, file.content.length);
-
-    chunks.push({
-      path: file.path,
-      content: file.content.slice(start, end),
-    });
-
-    if (end === file.content.length) {
-      break;
-    }
-
-    start = end - CHUNK_OVERLAP;
-  }
-
-  return chunks;
 }
 
 function parseRepositoryUrl(repositoryUrl: string) {

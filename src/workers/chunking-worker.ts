@@ -3,7 +3,7 @@ import { redisConnection } from "../lib/queue/redis";
 import { storeRepositoryChunks } from "@/features/repositories/repository.repository";
 import { downloadGitHubRepositoryArchive } from "@/features/repositories/github.repository";
 import { readRepositoryArchive } from "@/features/repositories/repository.archive";
-import { chunkRepositoryFile } from "@/features/repositories/repository.service";
+import { chunkRepositoryFile } from "@/features/repositories/repository.chunking";
 import { embeddingQueue } from "@/lib/queue/embedding-queue";
 import { IngestionStatus } from "@/constants/enums";
 import { updateRepository } from "@/features/repositories/repository.repository";
