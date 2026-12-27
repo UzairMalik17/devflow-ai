@@ -3,7 +3,7 @@ import { eq, sql, and, isNull, asc } from "drizzle-orm";
 import { db } from "@/db";
 import { repositoryChunks } from "@/db/schema/repository-chunks";
 import { EMBEDDING_DIMENSIONS } from "../embedding/embedding.config";
-import type { RepositoryChunk } from "./repository.service";
+import type { RepositoryChunk } from "./repository.chunking";
 import { repositories } from "@/db/schema/repositories";
 
 export async function findSimilarRepositoryChunks(

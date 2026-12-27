@@ -1,5 +1,6 @@
 export const CHUNK_SIZE = 4_000;
 export const CHUNK_OVERLAP = 400;
+export const CHUNK_BATCH_SIZE = 50;
 
 export const EXCLUDED_DIRECTORIES = [
   ".git",

@@ -10,23 +10,33 @@ export type RepositoryFile = {
   content: string;
 };
 
-export function readRepositoryArchive(
+export function eachArchiveFile(
   archive: ArrayBuffer,
-): Promise<RepositoryFile[]> {
+  onFile: (file: RepositoryFile) => Promise<void> | void,
+): Promise<{ processedFiles: number }> {
   return new Promise((resolve, reject) => {
     const buffer = Buffer.from(archive);
+    let settled = false;
+    let processedFiles = 0;
+
+    const fail = (zipFile: yauzl.ZipFile | null, error: unknown) => {
+      if (settled) return;
+      settled = true;
+      zipFile?.close();
+      reject(error instanceof Error ? error : new Error(String(error)));
+    };
 
     yauzl.fromBuffer(buffer, { lazyEntries: true }, (error, zipFile) => {
       if (error || !zipFile) {
-        reject(error ?? new Error("Unable to read repository archive."));
+        fail(null, error ?? new Error("Unable to read repository archive."));
         return;
       }
-
-      const files: RepositoryFile[] = [];
 
       zipFile.readEntry();
 
       zipFile.on("entry", async (entry) => {
+        if (settled) return;
+
         if (entry.fileName.endsWith("/")) {
           zipFile.readEntry();
           return;
@@ -40,29 +50,29 @@ export function readRepositoryArchive(
           }
 
           const content = await readZipEntry(zipFile, entry);
-
           if (content === null) {
             zipFile.readEntry();
             return;
           }
 
-          files.push({
-            path,
-            content,
-          });
+          processedFiles++;
+          await onFile({ path, content });
 
-          zipFile.readEntry();
-        } catch (error) {
-          zipFile.close();
-          reject(error);
+          if (!settled) {
+            zipFile.readEntry();
+          }
+        } catch (entryError) {
+          fail(zipFile, entryError);
         }
       });
 
       zipFile.on("end", () => {
-        resolve(files);
+        if (settled) return;
+        settled = true;
+        resolve({ processedFiles });
       });
 
-      zipFile.on("error", reject);
+      zipFile.on("error", (zipError) => fail(zipFile, zipError));
     });
   });
 }

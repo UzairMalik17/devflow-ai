@@ -1,6 +1,11 @@
 import { type RepositoryFile } from "./repository.archive";
 import { CHUNK_SIZE, CHUNK_OVERLAP } from "./repository.config";
-import type { RepositoryChunk } from "./repository.service";
+
+export type RepositoryChunk = {
+  id?: string;
+  path: string;
+  content: string;
+};
 
 export function chunkRepositoryFile(file: RepositoryFile): RepositoryChunk[] {
   const chunks: RepositoryChunk[] = [];

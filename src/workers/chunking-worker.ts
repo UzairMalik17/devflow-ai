@@ -2,11 +2,15 @@ import { Worker } from "bullmq";
 import { redisConnection } from "../lib/queue/redis";
 import { storeRepositoryChunks } from "@/features/repositories/repository.repository";
 import { downloadGitHubRepositoryArchive } from "@/features/repositories/github.repository";
-import { readRepositoryArchive } from "@/features/repositories/repository.archive";
-import { chunkRepositoryFile } from "@/features/repositories/repository.chunking";
+import { eachArchiveFile } from "@/features/repositories/repository.archive";
+import {
+  chunkRepositoryFile,
+  type RepositoryChunk,
+} from "@/features/repositories/repository.chunking";
 import { embeddingQueue } from "@/lib/queue/embedding-queue";
 import { IngestionStatus } from "@/constants/enums";
 import { updateRepository } from "@/features/repositories/repository.repository";
+import { CHUNK_BATCH_SIZE } from "@/features/repositories/repository.config";
 
 const worker = new Worker(
   "repository-chunking",
@@ -22,19 +26,55 @@ const worker = new Worker(
       job.data.defaultBranch,
     );
 
-    const files = await readRepositoryArchive(archive);
+    const pendingChunks: RepositoryChunk[] = [];
+    let totalChunks = 0;
 
-    const chunks = files.flatMap((file) => chunkRepositoryFile(file));
+    const flushChunks = async () => {
+      if (pendingChunks.length === 0) return;
 
-    await storeRepositoryChunks(job.data.id, chunks);
+      await storeRepositoryChunks(job.data.id, pendingChunks);
+      totalChunks += pendingChunks.length;
+      pendingChunks.length = 0;
+    };
 
-    await embeddingQueue.add("embed-repository", {
-      repositoryId: job.data.id,
+    const { processedFiles } = await eachArchiveFile(archive, async (file) => {
+      const fileChunks = chunkRepositoryFile(file);
+
+      for (const chunk of fileChunks) {
+        pendingChunks.push(chunk);
+
+        if (pendingChunks.length >= CHUNK_BATCH_SIZE) {
+          await flushChunks();
+        }
+      }
     });
+
+    await flushChunks();
+
+    console.info("Repository chunking complete", {
+      jobId: job.id,
+      repositoryId: job.data.id,
+      processedFiles,
+      totalChunks,
+    });
+
+    if (totalChunks > 0) {
+      await embeddingQueue.add("embed-repository", {
+        repositoryId: job.data.id,
+      });
+    } else {
+      console.warn("Skipping embedding job because no chunks were produced", {
+        jobId: job.id,
+        repositoryId: job.data.id,
+        processedFiles,
+      });
+    }
 
     return {
       message: "Chunking test completed",
       repositoryId: job.data.id,
+      processedFiles,
+      totalChunks,
     };
   },
   {
@@ -44,7 +84,7 @@ const worker = new Worker(
 );
 
 worker.on("completed", (job) => {
-  console.log(`Chunking job ${job.id} completed:`);
+  console.log(`Chunking job ${job.id} completed:`, job.returnvalue);
 });
 
 worker.on("failed", (job, error) => {

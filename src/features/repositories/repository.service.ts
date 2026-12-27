@@ -13,12 +13,6 @@ import { generateRepositoryAnswer } from "../llm/llm.service";
 import { chunkingQueue } from "@/lib/queue/chunking-queue";
 import type { Repository } from "@/db/schema/repositories";
 
-export type RepositoryChunk = {
-  id?: string;
-  path: string;
-  content: string;
-};
-
 export class RepositoryLimitError extends Error {
   constructor(message: string) {
     super(message);
