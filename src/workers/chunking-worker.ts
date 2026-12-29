@@ -9,7 +9,10 @@ import {
 } from "@/features/repositories/repository.chunking";
 import { embeddingQueue } from "@/lib/queue/embedding-queue";
 import { IngestionStatus } from "@/constants/enums";
-import { updateRepository } from "@/features/repositories/repository.repository";
+import {
+  updateRepository,
+  deleteRepositoryChunks,
+} from "@/features/repositories/repository.repository";
 import { CHUNK_BATCH_SIZE } from "@/features/repositories/repository.config";
 
 const worker = new Worker(
@@ -20,62 +23,82 @@ const worker = new Worker(
       ingestionStatus: IngestionStatus.PROCESSING,
     });
 
-    const archive = await downloadGitHubRepositoryArchive(
-      job.data.owner,
-      job.data.name,
-      job.data.defaultBranch,
-    );
+    try {
+      await deleteRepositoryChunks(job.data.id);
 
-    const pendingChunks: RepositoryChunk[] = [];
-    let totalChunks = 0;
+      const archive = await downloadGitHubRepositoryArchive(
+        job.data.owner,
+        job.data.name,
+        job.data.defaultBranch,
+      );
 
-    const flushChunks = async () => {
-      if (pendingChunks.length === 0) return;
+      const pendingChunks: RepositoryChunk[] = [];
+      let totalChunks = 0;
 
-      await storeRepositoryChunks(job.data.id, pendingChunks);
-      totalChunks += pendingChunks.length;
-      pendingChunks.length = 0;
-    };
+      const flushChunks = async () => {
+        if (pendingChunks.length === 0) return;
 
-    const { processedFiles } = await eachArchiveFile(archive, async (file) => {
-      const fileChunks = chunkRepositoryFile(file);
+        await storeRepositoryChunks(job.data.id, pendingChunks);
+        totalChunks += pendingChunks.length;
+        pendingChunks.length = 0;
+      };
 
-      for (const chunk of fileChunks) {
-        pendingChunks.push(chunk);
+      const { processedFiles } = await eachArchiveFile(
+        archive,
+        async (file) => {
+          const fileChunks = chunkRepositoryFile(file);
 
-        if (pendingChunks.length >= CHUNK_BATCH_SIZE) {
-          await flushChunks();
-        }
-      }
-    });
+          for (const chunk of fileChunks) {
+            pendingChunks.push(chunk);
 
-    await flushChunks();
+            if (pendingChunks.length >= CHUNK_BATCH_SIZE) {
+              await flushChunks();
+            }
+          }
+        },
+      );
 
-    console.info("Repository chunking complete", {
-      jobId: job.id,
-      repositoryId: job.data.id,
-      processedFiles,
-      totalChunks,
-    });
+      await flushChunks();
 
-    if (totalChunks > 0) {
-      await embeddingQueue.add("embed-repository", {
-        repositoryId: job.data.id,
-      });
-    } else {
-      console.warn("Skipping embedding job because no chunks were produced", {
+      console.info("Repository chunking complete", {
         jobId: job.id,
         repositoryId: job.data.id,
         processedFiles,
+        totalChunks,
       });
-    }
 
-    return {
-      message: "Chunking test completed",
-      repositoryId: job.data.id,
-      processedFiles,
-      totalChunks,
-    };
+      if (totalChunks > 0) {
+        await embeddingQueue.add("embed-repository", {
+          repositoryId: job.data.id,
+        });
+      } else {
+        console.warn("Skipping embedding job because no chunks were produced", {
+          jobId: job.id,
+          repositoryId: job.data.id,
+          processedFiles,
+        });
+      }
+
+      return {
+        message: "Chunking test completed",
+        repositoryId: job.data.id,
+        processedFiles,
+        totalChunks,
+      };
+    } catch (error) {
+      try {
+        await updateRepository(job.data.id, {
+          ingestionStatus: IngestionStatus.FAILED,
+        });
+      } catch (statusError) {
+        console.error("Failed to mark repository as FAILED", {
+          jobId: job.id,
+          repositoryId: job.data.id,
+          statusError,
+        });
+      }
+      throw error;
+    }
   },
   {
     connection: redisConnection,

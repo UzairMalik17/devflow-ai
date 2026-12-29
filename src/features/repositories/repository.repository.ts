@@ -122,3 +122,9 @@ export async function updateRepository(
     .where(eq(repositories.id, repositoryId))
     .returning();
 }
+
+export async function deleteRepositoryChunks(repositoryId: string) {
+  await db
+    .delete(repositoryChunks)
+    .where(eq(repositoryChunks.repositoryId, repositoryId));
+}

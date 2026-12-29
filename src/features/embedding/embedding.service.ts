@@ -1,5 +1,5 @@
 import { embeddingApiKeyManager } from "@/lib/gemini/embedding-key-manager";
-import type { RepositoryChunk } from "../repositories/repository.service";
+import type { RepositoryChunk } from "../repositories/repository.chunking";
 import {
   EMBEDDING_BATCH_SIZE,
   EMBEDDING_DIMENSIONS,
