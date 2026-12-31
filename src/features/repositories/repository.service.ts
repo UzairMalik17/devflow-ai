@@ -8,10 +8,14 @@ import {
   type GitHubRepository,
 } from "./github.repository";
 import { generateQueryEmbedding } from "../embedding/embedding.service";
-import { findSimilarRepositoryChunks } from "./repository.repository";
+import {
+  findSimilarRepositoryChunks,
+  updateRepository,
+} from "./repository.repository";
 import { generateRepositoryAnswer } from "../llm/llm.service";
 import { chunkingQueue } from "@/lib/queue/chunking-queue";
 import type { Repository } from "@/db/schema/repositories";
+import { IngestionStatus } from "@/constants/enums";
 
 export class RepositoryLimitError extends Error {
   constructor(message: string) {
@@ -46,13 +50,21 @@ export async function analyzeRepository(repositoryUrl: string) {
       githubRepository.fullName,
     );
 
-    let repository;
+    const isNewRepo = !existingRepository;
+    const hasCommitChanged =
+      existingRepository?.latestCommitSha !== githubRepository.latestCommitSha;
+    const needsRetry =
+      existingRepository?.ingestionStatus === IngestionStatus.FAILED;
 
-    if (existingRepository) {
-      repository = existingRepository;
-    } else {
-      repository = await saveRepository(githubRepository);
+    const repository = existingRepository
+      ? hasCommitChanged
+        ? await updateRepository(existingRepository.id, {
+            latestCommitSha: githubRepository.latestCommitSha,
+          })
+        : existingRepository
+      : await saveRepository(githubRepository);
 
+    if (isNewRepo || hasCommitChanged || needsRetry) {
       await chunkingQueue.add("chunk-repository", repository);
     }
 

@@ -116,11 +116,13 @@ export async function updateRepository(
   repositoryId: string,
   data: Partial<typeof repositories.$inferInsert>,
 ) {
-  return db
+  const [updatedRepository] = await db
     .update(repositories)
     .set(data)
     .where(eq(repositories.id, repositoryId))
     .returning();
+
+  return updatedRepository ?? null;
 }
 
 export async function deleteRepositoryChunks(repositoryId: string) {

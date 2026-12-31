@@ -5,6 +5,7 @@ export type GitHubRepository = {
   fullName: string;
   defaultBranch: string;
   htmlUrl: string;
+  latestCommitSha: string;
 };
 
 export class GitHubRepositoryError extends Error {
@@ -33,16 +34,16 @@ export async function getGitHubRepository(
 ): Promise<GitHubRepository> {
   let response: Response;
 
+  const headers = {
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2026-03-10",
+    "User-Agent": "devflow-ai",
+  };
+
   try {
     response = await fetch(
       `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`,
-      {
-        headers: {
-          Accept: "application/vnd.github+json",
-          "X-GitHub-Api-Version": "2026-03-10",
-        },
-        cache: "no-store",
-      },
+      { headers, cache: "no-store", signal: AbortSignal.timeout(10_000) },
     );
   } catch {
     throw new GitHubRepositoryError("Unable to reach GitHub.", 503);
@@ -74,6 +75,25 @@ export async function getGitHubRepository(
       502,
     );
   }
+  const branch = result.data.default_branch || "main";
+  const branchResponse = await fetch(
+    `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/branches/${encodeURIComponent(branch)}`,
+    { headers, cache: "no-store", signal: AbortSignal.timeout(10_000) },
+  );
+
+  if (!branchResponse.ok) {
+    throw new Error(
+      `Failed to fetch branch "${branch}" for ${owner}/${name}: ${branchResponse.status} ${branchResponse.statusText}`,
+    );
+  }
+
+  const branchData = (await branchResponse.json()) as {
+    commit?: { sha?: string };
+  };
+
+  if (!branchData.commit?.sha) {
+    throw new Error(`Missing commit SHA for ${owner}/${name}@${branch}`);
+  }
 
   return {
     owner: result.data.owner.login,
@@ -81,6 +101,7 @@ export async function getGitHubRepository(
     fullName: result.data.full_name,
     defaultBranch: result.data.default_branch,
     htmlUrl: result.data.html_url,
+    latestCommitSha: branchData.commit.sha,
   };
 }
 

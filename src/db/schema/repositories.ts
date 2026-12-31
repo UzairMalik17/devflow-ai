@@ -14,6 +14,8 @@ export const repositories = pgTable("repositories", {
 
   htmlUrl: text("html_url").notNull(),
 
+  latestCommitSha: text("latest_commit_sha"),
+
   ingestionStatus: text("ingestion_status")
     .$type<IngestionStatus>()
     .notNull()
